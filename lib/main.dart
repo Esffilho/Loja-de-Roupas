@@ -118,53 +118,13 @@ class _ProdutosPageState extends State<ProdutosPage> {
   }
 
   Future<void> formulario([Produto? existente]) async {
-    final form = GlobalKey<FormState>();
-    final descricao = TextEditingController(text: existente?.descricao ?? '');
-    final tamanho = TextEditingController(text: existente?.tamanho ?? '');
-    final preco = TextEditingController(
-      text: existente == null ? '' : existente.preco.toString().replaceAll('.', ','),
-    );
-    final dados = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-        child: Form(
-          key: form,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(existente == null ? 'Novo produto' : 'Editar produto',
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 18),
-            TextFormField(controller: descricao, decoration: const InputDecoration(labelText: 'Descrição'),
-              validator: (v) => v == null || v.trim().isEmpty ? 'Informe a descrição' : null),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(child: TextFormField(controller: tamanho, decoration: const InputDecoration(labelText: 'Tamanho'),
-                validator: (v) => v == null || v.trim().isEmpty ? 'Informe o tamanho' : null)),
-              const SizedBox(width: 12),
-              Expanded(child: TextFormField(controller: preco, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Preço (R\$)'),
-                validator: (v) => double.tryParse((v ?? '').replaceAll(',', '.')) == null ? 'Preço inválido' : null)),
-            ]),
-            const SizedBox(height: 20),
-            SizedBox(width: double.infinity, child: FilledButton(
-              onPressed: () {
-                if (form.currentState!.validate()) {
-                  Navigator.pop(ctx, {
-                    'descricao': descricao.text.trim(),
-                    'tamanho': tamanho.text.trim(),
-                    'preco': double.parse(preco.text.replaceAll(',', '.')),
-                  });
-                }
-              },
-              child: const Text('Salvar produto'),
-            )),
-          ]),
-        ),
+    final dados = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ProdutoFormPage(produto: existente),
       ),
     );
-    descricao.dispose(); tamanho.dispose(); preco.dispose();
-    if (dados == null) return;
+    if (dados == null || !mounted) return;
     try {
       if (existente == null) {
         await api.request('POST', null, dados);
@@ -172,12 +132,11 @@ class _ProdutosPageState extends State<ProdutosPage> {
         await api.request('PUT', existente.id, dados);
       }
       await carregar();
-      aviso(existente == null ? 'Produto cadastrado.' : 'Produto atualizado.');
+      if (mounted) aviso(existente == null ? 'Produto cadastrado.' : 'Produto atualizado.');
     } catch (e) {
-      aviso(e.toString().replaceFirst('Exception: ', ''), falha: true);
+      if (mounted) aviso(e.toString().replaceFirst('Exception: ', ''), falha: true);
     }
   }
-
   Future<void> excluir(Produto p) async {
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: const Text('Excluir produto?'),
@@ -266,3 +225,124 @@ class _ProdutosPageState extends State<ProdutosPage> {
   );
 }
 
+
+class ProdutoFormPage extends StatefulWidget {
+  const ProdutoFormPage({super.key, this.produto});
+
+  final Produto? produto;
+
+  @override
+  State<ProdutoFormPage> createState() => _ProdutoFormPageState();
+}
+
+class _ProdutoFormPageState extends State<ProdutoFormPage> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _descricao;
+  late final TextEditingController _tamanho;
+  late final TextEditingController _preco;
+
+  @override
+  void initState() {
+    super.initState();
+    _descricao = TextEditingController(text: widget.produto?.descricao ?? '');
+    _tamanho = TextEditingController(text: widget.produto?.tamanho ?? '');
+    _preco = TextEditingController(
+      text: widget.produto == null
+          ? ''
+          : widget.produto!.preco.toString().replaceAll('.', ','),
+    );
+  }
+
+  @override
+  void dispose() {
+    _descricao.dispose();
+    _tamanho.dispose();
+    _preco.dispose();
+    super.dispose();
+  }
+
+  void _salvar() {
+    if (!_formKey.currentState!.validate()) return;
+    Navigator.of(context).pop({
+      'descricao': _descricao.text.trim(),
+      'tamanho': _tamanho.text.trim(),
+      'preco': double.parse(_preco.text.trim().replaceAll(',', '.')),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(widget.produto == null ? 'Novo produto' : 'Editar produto'),
+    ),
+    body: SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Preencha os dados da peça.',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 18),
+              TextFormField(
+                controller: _descricao,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Descrição',
+                  hintText: 'Ex.: Camiseta de algodão',
+                ),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Informe a descrição.'
+                    : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _tamanho,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'Tamanho',
+                  hintText: 'P, M, G...',
+                ),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Informe o tamanho.'
+                    : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _preco,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Preço',
+                  prefixText: 'R\$ ',
+                  hintText: '0,00',
+                ),
+                validator: (value) {
+                  final parsed = double.tryParse(
+                    (value ?? '').trim().replaceAll(',', '.'),
+                  );
+                  return parsed == null || parsed <= 0
+                      ? 'Informe um preço válido.'
+                      : null;
+                },
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: FilledButton.icon(
+                  onPressed: _salvar,
+                  icon: const Icon(Icons.check),
+                  label: const Text('Salvar produto'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
